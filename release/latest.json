@@ -1,7 +1,7 @@
 {
-  "version": "2.47.0",
-  "sha256": "5bf7434a1519f4d15593b2f69c37f907ec5051e7d80d25aad7a299ec222ee287",
-  "file": "draftlab-2.47.0.json.gz",
-  "notes": "Pronostic joueurs : joueurs masqués (mode streamer) ou sans données estimés à l'elo moyen de la partie, avec mention",
-  "date": "2026-11-02T16:35:30.525Z"
+  "version": "2.48.0",
+  "sha256": "afd8e1922602ff9fe3888362693f65d977510ddca972caaa8e735c8b04d4cdd7",
+  "file": "draftlab-2.48.0.json.gz",
+  "notes": "Équilibrage → Drafter : la draft suit le client (partie personnalisée) avec les équipes, rôles et joueurs de la répartition",
+  "date": "2026-11-21T23:06:15.374Z"
 }

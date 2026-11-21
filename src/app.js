@@ -1301,6 +1301,17 @@ function renderBalResult() {
 function balDraft() {
   const sol = BAL.sols[BAL.k]; if (!sol) return;
   const [b, r] = BAL.swap ? [sol.red, sol.blue] : [sol.blue, sol.red];
+  // dans l'application : la draft suit le client (sélection des champions de la partie personnalisée),
+  // avec les deux équipes, les rôles et les joueurs (elo, champions op.gg) de cette répartition
+  if (api.liveStart) {
+    const pack = (t) => t.map((pi, ri) => ({ ...structuredClone(BAL.team[pi]), role: BAL_ROLES[ri] }));
+    const bal = { blue: pack(b), red: pack(r) };
+    $('balanceBox').hidden = true;
+    startLiveMode();
+    LIVE.bal = bal; state.players = structuredClone(bal); render(); onLiveIdle();
+    toast('Équipes prêtes : lance la partie personnalisée, la sélection des champions est suivie automatiquement');
+    return;
+  }
   const ids = (t) => t.map((pi) => BAL.team[pi].riotId).join(', ');
   $('menuBlue').value = ids(b); $('menuRed').value = ids(r); $('menuRegion').value = $('balRegion').value;
   $('balanceBox').hidden = true; $('startForm').hidden = false;
@@ -1340,7 +1351,31 @@ async function startFromPlayers() {
 }
 
 // ---------- Partie en direct (soloQ) ----------
-const LIVE = { on: false, sig: '', conn: null, loaded: { blue: '', red: '' }, game: null, lastId: null, wasSelect: false };
+const LIVE = { on: false, sig: '', conn: null, loaded: { blue: '', red: '' }, game: null, lastId: null, wasSelect: false, bal: null };
+// Équipes venues de l'équilibrage (bouton « Drafter ») : on retrouve chaque joueur du client dans ces équipes
+// (par son pseudo) pour savoir quelle équipe est bleue ou rouge et quel rôle il joue. Un nom masqué ou
+// inconnu prend la place restante de son équipe (même rôle si le client le donne, sinon dans l'ordre).
+const normId = (x) => String(x ?? '').toLowerCase().replace(/\s/g, '');
+function balMatch(d) {
+  const B = LIVE.bal, T = d.teams ?? {};
+  const hits = (members, list) => (members ?? []).filter((m) => m.riotId && list.some((p) => normId(p.riotId) === normId(m.riotId))).length;
+  const straight = hits(T.blue, B.blue) + hits(T.red, B.red), swapped = hits(T.blue, B.red) + hits(T.red, B.blue);
+  const map = swapped > straight ? { blue: B.red, red: B.blue } : { blue: B.blue, red: B.red };
+  const out = {};
+  for (const side of ['blue', 'red']) {
+    const members = T[side] ?? [], left = [...map[side]], res = Array(members.length).fill(null);
+    members.forEach((m, k) => { const i = m.riotId ? left.findIndex((p) => normId(p.riotId) === normId(m.riotId)) : -1; if (i >= 0) res[k] = left.splice(i, 1)[0]; });
+    members.forEach((m, k) => { if (res[k] || !left.length) return; const i = m.role ? left.findIndex((p) => p.role === m.role) : -1; res[k] = left.splice(i >= 0 ? i : 0, 1)[0]; });
+    out[side] = res;
+  }
+  return out;
+}
+// en attente de la sélection avec des équipes d'équilibrage : on le dit clairement
+function onLiveIdle() {
+  if (!LIVE.bal) return;
+  $('liveTitle').textContent = 'Équipes de l’équilibrage prêtes';
+  $('liveText').textContent = 'Lance la partie personnalisée : la sélection des champions sera suivie automatiquement, avec ces équipes et ces joueurs.';
+}
 // Historique des parties en direct (sur cet ordinateur)
 const HIST_KEY = 'draftlab-live-history';
 const readHist = () => { try { return JSON.parse(localStorage.getItem(HIST_KEY)) ?? []; } catch { return []; } };
@@ -1366,6 +1401,8 @@ function liveEndGame(d) {
   state.players = { blue: [], red: [] };
   $('liveReco').hidden = true;
   reset();
+  // équipes d'équilibrage : on les garde pour la partie suivante (jusqu'à l'arrêt du direct)
+  if (LIVE.bal) { state.players = structuredClone(LIVE.bal); render(); }
 }
 // Sessions : parties jouées à moins de 2 h d'écart
 const SESSION_GAP = 2 * 3600 * 1000;
@@ -1420,12 +1457,12 @@ const LIVE_TXT = { NoClient: ['En attente', 'Lance League of Legends sur cet ord
 function startLiveMode() {
   if (!api.liveStart) { toast('Disponible uniquement dans l’application'); return; }
   state.players = { blue: [], red: [] }; state.teamInput = { blue: '', red: '' }; state.flow = 'players';
-  LIVE.on = true; LIVE.sig = ''; LIVE.conn = null; $('liveBar').dataset.conn = ''; $('liveConnTxt').textContent = 'Recherche du client…'; LIVE.loaded = { blue: '', red: '' };
+  LIVE.bal = null; LIVE.on = true; LIVE.sig = ''; LIVE.conn = null; $('liveBar').dataset.conn = ''; $('liveConnTxt').textContent = 'Recherche du client…'; LIVE.loaded = { blue: '', red: '' };
   reset(); closeMenu();
   $('liveBar').hidden = false; $('liveTitle').textContent = 'Connexion au client…'; $('liveText').textContent = '';
   api.liveStart();
 }
-function stopLiveMode() { LIVE.on = false; api.liveStop?.(); $('liveBar').hidden = true; $('liveReco').hidden = true; $('liveMode').hidden = true; document.body.classList.remove('q-flex'); render(); }
+function stopLiveMode() { LIVE.on = false; LIVE.bal = null; api.liveStop?.(); $('liveBar').hidden = true; $('liveReco').hidden = true; $('liveMode').hidden = true; document.body.classList.remove('q-flex'); render(); }
 function onLive(d) {
   if (!LIVE.on) return;
   const [t, sub] = LIVE_TXT[d.phase] ?? ['Client connecté', d.phase];
@@ -1450,6 +1487,7 @@ function onLive(d) {
   }
   // résultat qui arrive après coup (écran de fin de game) : on complète la dernière partie de l'historique
   if (d.result && !LIVE.game && LIVE.lastId) { const h = readHist().find((x) => x.id === LIVE.lastId); if (h && !h.result) histUpsert({ id: LIVE.lastId, result: d.result }); }
+  if (!d.teams && LIVE.bal && ['None', 'Lobby'].includes(d.phase)) onLiveIdle();
   if (!d.teams) {
     $('liveReco').hidden = true;
     // fin de partie ou sélection annulée : l'écran de la partie ne reste pas affiché
@@ -1461,8 +1499,11 @@ function onLive(d) {
   if (sig === LIVE.sig) return;
   LIVE.sig = sig;
   state.mySide = d.mySide; $('mySide').value = d.mySide;
+  const bm = LIVE.bal ? balMatch(d) : null;
   for (const side of ['blue', 'red']) {
-    const members = d.teams[side] ?? [];
+    // partie personnalisée après l'équilibrage : le rôle vient de la répartition quand le client ne le donne pas
+    const members = (d.teams[side] ?? []).map((m, k) => (bm?.[side]?.[k] ? { ...m, role: m.role ?? bm[side][k].role } : m));
+    if (bm) d.teams[side] = members; // les conseils de pick (« à toi de choisir ») suivent aussi ces rôles
     const slots = Array(5).fill(null), roles = [...ROLES], lock = Array(5).fill(null);
     const free = () => slots.findIndex((x, k) => !x && !lock[k]);
     // une ligne par lane : chaque joueur va sur la ligne de sa lane quand on la connaît
@@ -1482,6 +1523,21 @@ function onLive(d) {
     // joueurs : op.gg pour ceux dont le nom est visible ; les autres (mode streamer) sont estimés à l'elo moyen de la partie
     const visible = members.filter((m) => m.riotId);
     const key = visible.map((m) => m.riotId).join(',');
+    if (bm) {
+      // joueurs déjà chargés par l'équilibrage (elo, champions) : pas de nouvelle recherche op.gg pour eux
+      state.players[side] = members.map((m, k) => (bm[side][k] ? { ...bm[side][k], role: m.role ?? bm[side][k].role } : { riotId: m.riotId ?? '', role: m.role ?? ROLES[k], pool: [], hidden: !m.riotId }));
+      const extra = members.filter((m, k) => !bm[side][k] && m.riotId);
+      const key = extra.map((m) => m.riotId).join(',');
+      if (key && key !== LIVE.loaded[side] && api.loadTeam) {
+        LIVE.loaded[side] = key;
+        api.loadTeam({ input: key, region: (d.region || state.region || 'euw').toLowerCase() }).then((res) => {
+          if (!res || res.error || !LIVE.on) return;
+          for (const p of res.players ?? []) { const k = state.players[side].findIndex((x) => x.riotId && normId(x.riotId) === normId(p.riotId)); if (k >= 0) state.players[side][k] = { ...p, role: state.players[side][k].role }; }
+          render();
+        }).catch(() => {});
+      }
+      continue;
+    }
     state.players[side] = members.map((m, k) => {
       const old = state.players[side].find((p) => p.riotId && p.riotId === m.riotId);
       return old ? { ...old, role: m.role ?? old.role } : { riotId: m.riotId ?? '', role: m.role ?? ROLES[k], pool: [], hidden: !m.riotId, error: m.riotId ? null : 'nom masqué (mode streamer) : estimé à l’elo moyen de la partie' };

@@ -105,7 +105,9 @@ async function champSelect(lcu) {
     return { champ: m.championId || m.championPickIntent || null, locked: !!m.championId, role: POS[String(m.assignedPosition || '').toLowerCase()] ?? null, riotId, me: m.cellId === s.localPlayerCellId };
   };
   const mine = await Promise.all((s.myTeam ?? []).map(member));
-  const theirs = (s.theirTeam ?? []).map((m) => ({ champ: m.championId || null, locked: !!m.championId, role: POS[String(m.assignedPosition || '').toLowerCase()] ?? null, riotId: null }));
+  // équipe d'en face : son nom n'est donné par le client que s'il est public (partie personnalisée) ;
+  // en partie classée il est vide et reste inconnu
+  const theirs = await Promise.all((s.theirTeam ?? []).map(async (m) => ({ ...(await member(m)), me: false })));
   const bans = { mine: s.bans?.myTeamBans ?? [], theirs: s.bans?.theirTeamBans ?? [] };
   for (const turn of s.actions ?? []) for (const a of turn) {
     if (a.type !== 'ban' || !a.completed || !a.championId) continue;
