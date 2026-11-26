@@ -318,9 +318,9 @@ export function evaluate(blue, red) {
   add('synergy', 'Synergies entre champions', synV,
     [synB.pairs.length ? `Bleu : ${pairTxt(synB.pairs)}` : '', synR.pairs.length ? `Rouge : ${pairTxt(synR.pairs)}` : ''].filter(Boolean).join(' · ') || 'Aucune synergie notable');
   const cB = blue.reduce((a, c) => a + (c.comfort || 0), 0), cR = red.reduce((a, c) => a + (c.comfort || 0), 0);
-  const comfTxt = (t) => t.filter((c) => c.comfort > 0).map((c) => c.name).join(', ');
+  const comfTxt = (t) => [t.filter((c) => c.comfort > 0).map((c) => c.name).join(', '), t.filter((c) => c.comfort < 0).map((c) => `${c.name} (premier essai probable)`).join(', ')].filter(Boolean).join(', ');
   add('comfort', 'Maîtrise des joueurs', Math.max(-5, Math.min(5, (cB - cR) * W.comfort)),
-    [comfTxt(blue) ? `Bleu : ${comfTxt(blue)}` : '', comfTxt(red) ? `Rouge : ${comfTxt(red)}` : ''].filter(Boolean).join(' · ') + ' (champions du pool op.gg du joueur)');
+    [comfTxt(blue) ? `Bleu : ${comfTxt(blue)}` : '', comfTxt(red) ? `Rouge : ${comfTxt(red)}` : ''].filter(Boolean).join(' · ') + ' (pool op.gg du joueur et maîtrise de l’API Riot)');
   add('damage', 'Répartition des dégâts', damagePenalty(B) - damagePenalty(R), 'Trop de dégâts d’un seul type = facile à itemiser contre');
   add('front', 'Ligne de front', frontPenalty(B) - frontPenalty(R), 'Il faut au moins un champion capable d’encaisser');
   add('engage', 'Outils d’initiation', engagePenalty(B) - engagePenalty(R), 'Sans engage ni catch, difficile de forcer un fight');
@@ -441,6 +441,16 @@ export function comfortPts(entry) {
   const base = g >= 30 ? 2 : g >= 15 ? 1.5 : g >= 6 ? 1 : g >= 2 ? 0.4 : 0.2;
   const adj = Math.max(-1, Math.min(1, (wr - 50) / 10)) * 0.7 * Math.min(g, 30) / 30;
   return Math.max(0, +(base + adj).toFixed(2));
+}
+// Maîtrise (API Riot) d'un champion absent du pool de la saison.
+// iTero (1 M de games classées, J. J. Williams, 2023) : sous ~10 000 points de maîtrise, ~44 % de victoires ;
+// au-delà le joueur revient vers 50 %, puis presque plus rien ne bouge. « Premier essai » = vrai handicap.
+export function masteryComfort(points) {
+  if (points == null) return null;
+  if (points < 3000) return -1.5;   // presque jamais joué
+  if (points < 10000) return -0.8;  // encore en apprentissage
+  if (points >= 50000) return 0.6;  // bien connu, juste peu joué cette saison
+  return 0;
 }
 export function targetBans(pool, enemyPlayers) {
   const byId = new Map(pool.map((c) => [c.id, c]));

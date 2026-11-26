@@ -1230,3 +1230,9 @@ body.fearless .board .grid { box-shadow: inset 0 0 0 2px color-mix(in srgb, #b04
 
 .sb-hint.est { color: var(--muted, inherit); font-style: italic; }
 .sb-est { font-size: 11px; color: var(--muted, inherit); white-space: nowrap; } .sb-est small { opacity: .75; }
+/* Clé API Riot (menu) */
+.riot-box { margin-top: 10px; }
+.riot-box p { margin: 8px 0; }
+.riot-box .form-row { display: flex; gap: 8px; align-items: center; }
+.riot-box input { flex: 1; min-width: 0; }
+.riot-box summary span { font-weight: 500; opacity: .75; }

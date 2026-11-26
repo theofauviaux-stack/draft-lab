@@ -244,6 +244,11 @@
         <div class="form-row"><button id="menuBack">Retour</button><button id="menuGo" class="primary">Lancer la draft</button></div>
       </div>
       <div id="menuSaves" class="menu-saves st-saves"></div>
+      <details id="riotBox" class="ms-list riot-box" hidden>
+        <summary>🔑 Clé API Riot <span id="riotState"></span></summary>
+        <p class="muted">Avec ta clé (developer.riotgames.com), Draft Lab lit la maîtrise de chaque joueur sur son champion et repère les « premiers essais ». La clé reste sur cet ordinateur, chiffrée.</p>
+        <div class="form-row"><input id="riotKey" type="password" placeholder="RGAPI-xxxxxxxx-xxxx-…" autocomplete="off" spellcheck="false" /><button id="riotSave" class="primary">Enregistrer</button><button id="riotDel">Supprimer</button></div>
+      </details>
       <button id="menuQuit" class="st-quit" title="Ferme Draft Lab complètement, y compris en arrière-plan">⏻ Quitter Draft Lab</button>
       <button id="menuVer" class="st-ver" hidden title="Rechercher une mise à jour (elles s’installent et redémarrent l’app toutes seules)"></button>
     </div>

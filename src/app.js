@@ -4,7 +4,7 @@ import { lineCanvas, readLines } from './ocr.js';
 import {
   ROLES, ROLE_LABEL, ARCH, ORDER, rel, relText, laneEdge, proEdge, LANE_OPP,
   buildProfiles, evaluate, setDetailSource, setDataTierLabel, dataTierLabel, botDuel, applyProGames, proInfo, recommend, recommendBans, projectPicks, gamePlan, powerCurve,
-  comfortPts, proposeDrafts, playerLabel, rankName, analyzeDraft, matchPlan, pentagonView, styleBreakdown, compLabel, playersForecast, unknownPlayer, combineWr, pointsLabel, rankPoints, RANK_OPTIONS, playerRating, dominant, teamShares, predictPicks, enemyScenarios, predictedBans
+  comfortPts, masteryComfort, proposeDrafts, playerLabel, rankName, analyzeDraft, matchPlan, pentagonView, styleBreakdown, compLabel, playersForecast, unknownPlayer, combineWr, pointsLabel, rankPoints, RANK_OPTIONS, playerRating, dominant, teamShares, predictPicks, enemyScenarios, predictedBans
 } from './engine.js';
 import { balanceTeams, rolesFromPool, balValue, roleFit, BAL_ROLES, BAL_COST } from './balance.js';
 
@@ -120,12 +120,20 @@ function fitsRole(id, role) {
 }
 const rolePool = (p) => (p.pool ?? []).filter((e) => e.manual || e.restored || fitsRole(e.id, p.role));
 const rolePlayers = (side) => state.players[side].map((p) => ({ ...p, pool: rolePool(p) })).filter((p) => p.pool.length);
-const playerFor = (side, role) => rolePlayers(side).find((p) => p.role === role);
+// joueur connu à ce rôle : pool de la saison ou, à défaut, maîtrise lue sur l'API Riot
+const playerFor = (side, role) => state.players[side].map((p) => ({ ...p, pool: rolePool(p) })).find((p) => p.role === role && (p.pool.length || p.mastery));
 function withComfort(c, side, role) {
   const pl = role ? playerFor(side, role) : null;
   const e = pl?.pool?.find((x) => x.id === c.id);
-  if (!e) return c;
-  return { ...c, comfort: comfortPts(e), comfortTxt: e.games ? `${playerLabel(pl)} : ${e.games} games, ${Math.round((e.wins / e.games) * 100)} %` : `${playerLabel(pl)} : ajouté à la main` };
+  const pts = pl?.mastery ? (pl.mastery[c.id] ?? 0) : null;
+  const mTxt = pts != null ? ` · ${pts >= 1000 ? Math.round(pts / 1000) + ' k' : pts} pts de maîtrise` : '';
+  if (!e) {
+    // champion hors pool de la saison : la maîtrise (API Riot) dit s'il le connaît ou si c'est un premier essai
+    const m = masteryComfort(pts);
+    if (!m) return c;
+    return { ...c, comfort: m, comfortTxt: `${playerLabel(pl)} : ${m < 0 ? 'premier essai probable' : 'champion connu, peu joué cette saison'}${mTxt}` };
+  }
+  return { ...c, comfort: comfortPts(e), inPool: true, comfortTxt: (e.games ? `${playerLabel(pl)} : ${e.games} games, ${Math.round((e.wins / e.games) * 100)} %` : `${playerLabel(pl)} : ajouté à la main`) + mTxt };
 }
 const pickPos = (side, i) => PICKS.findIndex(([t, j]) => t === side && j === i);
 const team = (side) => state.slots[side].map((id, i) => (id ? { ...withComfort(state.P[id], side, state.roles[side][i]), lane: state.roles[side][i], po: pickPos(side, i) } : null)).filter(Boolean);
@@ -565,7 +573,7 @@ function gridInfo() {
   const cand = pool().map((c) => { const ln = roleFor(c); return { ...withComfort(c, ctx.side, ln), lane: ln, po }; });
   const proj = new Map(projectPicks(b, r, ctx.side, null, cand).map((x) => {
     const known = playerFor(ctx.side, x.c.lane);
-    return [x.c.id, { ...x, inPool: x.c.comfort > 0, prio: x.wr + (known ? (x.c.comfort > 0 ? 1.5 * x.c.comfort : -5) : 0) }];
+    return [x.c.id, { ...x, inPool: !!x.c.inPool, prio: x.wr + (known?.pool.length ? (x.c.comfort > 0 ? 1.5 * x.c.comfort : -5) : 1.5 * (x.c.comfort || 0)) }];
   }));
   return { ctx, proj, open };
 }
@@ -1883,6 +1891,20 @@ function askTopMid(side, done) {
   box.onclick = null;
 }
 
+// Clé API Riot (maîtrise des champions) : saisie dans le menu, rangée par l'app principale
+function initRiotKey() {
+  if (!api.riotStatus) return;
+  const show = (st) => { $('riotState').textContent = st.ok ? '· active ✓' : st.has === false || /aucune|supprim/.test(st.msg) ? '· non configurée' : `· ${st.msg}`; };
+  $('riotBox').hidden = false;
+  api.riotStatus().then(show).catch(() => {});
+  $('riotSave').onclick = async () => {
+    const k = $('riotKey').value.trim();
+    if (!k) { toast('Colle ta clé RGAPI-… d’abord'); return; }
+    const st = await api.riotSetKey(k); show(st); $('riotKey').value = '';
+    toast(st.ok ? 'Clé API Riot enregistrée : recharge les joueurs pour lire leur maîtrise' : 'Clé API Riot : ' + st.msg);
+  };
+  $('riotDel').onclick = async () => { const st = await api.riotSetKey(''); show(st); toast('Clé API Riot supprimée'); };
+}
 // Taille de la fenêtre (application) : plein écran ou tailles fixes, interface mise à l'échelle
 async function initWinSize() {
   if (!api.windowSizes) return;
@@ -2169,6 +2191,7 @@ function initControls() {
   $('menuGo').onclick = startFromPlayers;
   $('refresh').onclick = () => load(true);
   if (api.quit) $('menuQuit').onclick = () => api.quit(); else $('menuQuit').hidden = true;
+  initRiotKey();
   $('search').oninput = (e) => { state.search = e.target.value; render(); };
   $('onlyRole').onchange = (e) => { state.onlyRole = e.target.checked; render(); };
   const rf = $('roleFilter');

@@ -11,6 +11,7 @@ const { autoUpdate } = require('./providers/updater');
 const { fetchProGames } = require('./providers/progames');
 const { fetchPatchChanges } = require('./providers/patches');
 const { startLive, stopLive, matchResults, lobbyPlayers } = require('./providers/live');
+const riot = require('./providers/riot');
 
 const HOUR = 3600 * 1000;
 const STALE = { patches: 6 * HOUR, lolalytics: 6 * HOUR, golgg: 12 * HOUR, progames: 4 * HOUR };
@@ -285,6 +286,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   loadCache();
+  riot.initKey(app.getPath('userData'));
   ipcMain.handle('data:load', (_e, opts) => quickLoad(opts?.tier ?? lastTier));
   ipcMain.handle('data:refresh', (_e, opts) => sync({ force: true, tier: opts?.tier }));
   ipcMain.handle('opgg:team', async (_e, opts) => {
@@ -306,6 +308,8 @@ app.whenReady().then(() => {
         catch (e) { return { ...p, dpm: `dpm.lol indisponible (${e.message})` }; }
       }));
       res.players = res.players.map((p) => (p.error && p.pool?.length ? { ...p, error: null, tier: p.tier ?? 'rang inconnu (données dpm.lol)' } : p));
+      // API Riot (si une clé est enregistrée) : maîtrise de chaque champion, et rang quand op.gg n'a rien donné
+      if (riot.hasKey()) res.players = await Promise.all(res.players.map((p) => riot.enrichPlayer(p, res.region || opts?.region || 'euw', byKey)));
       return res;
     } catch (e) { return { error: e.message }; }
   });
@@ -338,6 +342,11 @@ app.whenReady().then(() => {
   const sendUpdate = (st) => { lastUpdate = st; if (win && !win.isDestroyed()) win.webContents.send('update:status', st); };
   ipcMain.handle('window:sizes', () => ({ current: currentWinSize(), options: winSizes().map(({ id, label }) => ({ id, label })) }));
   ipcMain.handle('window:set', (_e, id) => setWinSize(id));
+  ipcMain.handle('riot:status', async () => ({ has: riot.hasKey(), ...(riot.hasKey() ? await riot.testKey() : { ok: false, msg: 'aucune clé enregistrée' }) }));
+  ipcMain.handle('riot:setKey', async (_e, k) => {
+    try { riot.saveKey(k); return riot.hasKey() ? await riot.testKey() : { ok: false, msg: 'clé supprimée' }; }
+    catch (e) { return { ok: false, msg: e.message }; }
+  });
   ipcMain.handle('app:version', () => global.DRAFTLAB_VERSION || app.getVersion());
   ipcMain.handle('update:last', () => lastUpdate);
   ipcMain.handle('update:check', () => autoUpdate(sendUpdate));

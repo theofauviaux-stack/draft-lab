@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('draftlab', {
   loadTeam: (opts) => ipcRenderer.invoke('opgg:team', opts),
   loadPlayers: (opts) => ipcRenderer.invoke('opgg:players', opts),
   version: () => ipcRenderer.invoke('app:version'),
+  riotStatus: () => ipcRenderer.invoke('riot:status'),
+  riotSetKey: (k) => ipcRenderer.invoke('riot:setKey', k),
   lastUpdate: () => ipcRenderer.invoke('update:last'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   restart: () => ipcRenderer.invoke('update:restart'),
