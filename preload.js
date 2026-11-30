@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('draftlab', {
   windowSizes: () => ipcRenderer.invoke('window:sizes'),
   setWindowSize: (id) => ipcRenderer.invoke('window:set', id),
   onWindowChanged: (cb) => ipcRenderer.on('window:changed', (_e, id) => cb(id)),
+  drafterSeries: (url) => ipcRenderer.invoke('drafter:series', url),
   liveStart: () => ipcRenderer.invoke('live:start'),
   liveStop: () => ipcRenderer.invoke('live:stop'),
   liveResults: (ids) => ipcRenderer.invoke('live:results', ids),

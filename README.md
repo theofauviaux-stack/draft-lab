@@ -76,6 +76,11 @@ Au lancement (et avec **☰ Menu** ou **Nouvelle draft**) tu choisis :
   les pools avant d'ouvrir la draft.
 Tu peux aussi y reprendre une draft sauvegardée.
 
+**Importer une série drafter.lol** (dans *Draft de zéro*) : colle le lien d'une game de la série (`https://drafter.lol/draft/…?game=1`).
+Toutes les games sont importées en série Fearless (Bo3, ou Bo5 au-delà de 3 games) : picks, bans, lanes devinées et champions
+verrouillés ; l'app ouvre la première game pas encore finie. drafter.lol est lu dans une fenêtre cachée ; s'il demande une connexion
+ou une petite vérification, la fenêtre s'affiche et l'import reprend tout seul une fois que c'est fait.
+
 ## Joueurs (multi op.gg)
 
 Ouvre **Joueurs (multi op.gg)** en haut, colle le lien multi op.gg de l'équipe 1 (côté bleu) et de l'équipe 2 (côté rouge),

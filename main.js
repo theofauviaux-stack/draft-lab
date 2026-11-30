@@ -11,6 +11,7 @@ const { autoUpdate } = require('./providers/updater');
 const { fetchProGames } = require('./providers/progames');
 const { fetchPatchChanges } = require('./providers/patches');
 const { startLive, stopLive, matchResults, lobbyPlayers } = require('./providers/live');
+const { fetchDrafterSeries } = require('./providers/drafter');
 
 const HOUR = 3600 * 1000;
 const STALE = { patches: 6 * HOUR, lolalytics: 6 * HOUR, golgg: 12 * HOUR, progames: 4 * HOUR };
@@ -328,6 +329,7 @@ app.whenReady().then(() => {
     catch (e) { return c?.data ?? { error: e.message }; }
   });
   // Partie en direct (client League / jeu sur cet ordinateur)
+  ipcMain.handle('drafter:series', (_e, url) => fetchDrafterSeries(url).catch((e) => ({ error: e.message })));
   ipcMain.handle('live:start', () => { startLive((d) => { if (win && !win.isDestroyed()) win.webContents.send('live:update', d); }); return true; });
   ipcMain.handle('live:stop', () => { stopLive(); return true; });
   ipcMain.handle('live:results', (_e, ids) => matchResults(ids).catch(() => ({})));

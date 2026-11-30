@@ -92,6 +92,12 @@ try {
     await p.click('#flNext'); await p.waitForTimeout(300);
     if (!(await p.locator('.tile.fl').count())) issues.push('fearless : aucun champion verrouillé en game 2');
   });
+  await run('import drafter.lol', async (p) => {
+    await p.click('#startZero'); await p.fill('#drafterLink', 'https://drafter.lol/draft/demo?game=1'); await p.click('#drafterGo'); await p.waitForTimeout(800);
+    const st = await p.evaluate(() => JSON.parse(localStorage.getItem('draftlab-fearless') || 'null'));
+    if (!st?.on || st.bo !== 3 || st.cur !== 2) issues.push(`import drafter.lol : série mal créée (${JSON.stringify({ on: st?.on, bo: st?.bo, cur: st?.cur })})`);
+    else if ((await p.locator('.tile.fl').count()) < 20) issues.push(`import drafter.lol : ${await p.locator('.tile.fl').count()} champions verrouillés au lieu de 20`);
+  });
   await run('draft depuis des joueurs', async (p) => {
     await p.click('#startPlayers'); await p.fill('#menuBlue', 'a'); await p.fill('#menuRed', 'adv'); await p.click('#menuGo'); await p.waitForTimeout(2000);
     const t = await p.evaluate(() => document.querySelector('#tierSel option').textContent); if (!/Auto · /.test(t)) issues.push(`niveau auto : ${t}`);

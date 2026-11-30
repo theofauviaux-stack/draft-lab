@@ -1123,6 +1123,61 @@ function startFromZero(mode = 'classic') {
   reset(); closeMenu();
   toast(mode === 'classic' ? 'Draft de zéro : winrate et plan de jeu selon la méta des 30 derniers jours' : `Draft de zéro · Fearless Bo${state.fearless.bo} : game 1`);
 }
+// ---------- Import d'une série drafter.lol (Bo3 / Bo5 Fearless) ----------
+// Un seul lien suffit : drafter.lol renvoie toutes les games de la série. Chaque game devient une game
+// de la série Fearless de l'app (picks, bans, lanes devinées), les champions joués sont verrouillés.
+function champResolver() {
+  const m = new Map(), norm = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const c of state.data?.champions ?? []) for (const k of [c.id, c.key, c.name, c.nameEn]) if (k != null && norm(k)) m.set(norm(k), c.id);
+  m.set('wukong', 'MonkeyKing'); m.set('nunu', 'Nunu');
+  return (x) => (x == null || x === '' ? null : m.get(norm(x)) ?? null);
+}
+function drafterGame(g, res) {
+  const slots = emptySlots(), bad = [];
+  for (const side of ['blue', 'red']) {
+    g[side].picks.forEach((x, i) => { const id = res(x); if (id) slots[side][i] = id; else if (x) bad.push(x); });
+    g[side].bans.forEach((x, i) => { if (!x) return; const id = res(x); slots[`${side}Bans`][i] = id ?? NO_BAN; if (!id && !/^(none|skip|-)$/i.test(x)) bad.push(x); });
+  }
+  // lanes : même calcul que dans l'app, à partir des 5 picks de chaque équipe
+  const keep = { slots: state.slots, roles: state.roles, lock: state.lock };
+  state.slots = slots; state.roles = { blue: [...ROLES], red: [...ROLES] }; state.lock = { blue: Array(5).fill(null), red: Array(5).fill(null) };
+  assignRoles('blue'); assignRoles('red');
+  const out = { slots, roles: state.roles, lock: state.lock, history: TOURNEY.filter(([t, i]) => slots[t][i]).map((s) => [...s]) };
+  Object.assign(state, keep);
+  return { g: out, bad };
+}
+async function importDrafter() {
+  const url = $('drafterLink').value.trim();
+  if (!/drafter\.lol\/(?:[a-z]{2}\/)?draft\//i.test(url)) { toast('Colle un lien drafter.lol (https://drafter.lol/draft/…)'); return; }
+  if (!api.drafterSeries) { toast('Import drafter.lol disponible seulement dans l’application'); return; }
+  if (!state.data) { toast('Données pas encore chargées, réessaie dans un instant'); return; }
+  const go = $('drafterGo'); go.disabled = true; go.textContent = 'Lecture de drafter.lol…';
+  let r;
+  try { r = await api.drafterSeries(url); } catch (e) { r = { error: e.message }; }
+  go.disabled = false; go.textContent = 'Importer la série';
+  if (!r || r.error) { toast(`Import drafter.lol impossible : ${r?.error ?? 'pas de réponse'}`); return; }
+  const res = champResolver(), bad = new Set();
+  const games = r.games.slice(0, 5).map((g) => { const x = drafterGame(g, res); x.bad.forEach((b) => bad.add(b)); return x.g; });
+  const played = games.filter((g) => flPicks(g).length);
+  if (!played.length) { toast('Série trouvée sur drafter.lol, mais aucune game n’a encore de picks'); return; }
+  const bo = games.length <= 3 ? 3 : 5;
+  // game affichée : la première pas encore finie (moins de 10 picks), sinon la dernière jouée
+  let cur = games.findIndex((g) => flPicks(g).length < 10);
+  if (cur < 0) cur = Math.min(games.length, bo - 1);
+  if (cur > 0 && cur >= games.length) games.push(null);
+  state.fromShot = false; state.flow = 'zero';
+  state.players = { blue: [], red: [] }; state.teamInput = { blue: '', red: '' };
+  $('opggBlue').value = ''; $('opggRed').value = '';
+  state.fearless = { on: true, bo, cur, games, flow: 'zero', source: { site: 'drafter.lol', id: r.id } };
+  const g = games[cur];
+  if (g) { state.slots = structuredClone(g.slots); state.roles = structuredClone(g.roles); state.lock = structuredClone(g.lock); state.history = structuredClone(g.history); state.selected = null; }
+  else { state.slots = emptySlots(); state.roles = { blue: [...ROLES], red: [...ROLES] }; state.lock = { blue: Array(5).fill(null), red: Array(5).fill(null) }; state.history = []; state.selected = null; }
+  saveFearless(); render();
+  $('startModeBox').hidden = true; $('startChoices').hidden = false; $('startMenu').classList.remove('form');
+  closeMenu();
+  const names = [r.games[0]?.blue?.name, r.games[0]?.red?.name].filter(Boolean);
+  toast(`Série drafter.lol importée : ${played.length} game${played.length > 1 ? 's' : ''} · Fearless Bo${bo}${names.length === 2 ? ` (${names[0]} vs ${names[1]})` : ''} · game ${cur + 1} affichée${bad.size ? ` · non reconnus : ${[...bad].join(', ')}` : ''}`);
+}
 // ---------- Équilibrer des équipes (in house) ----------
 const BAL_KEY = 'draftlab-balance';
 // La liste reste en mémoire tant que l'appli est ouverte (on peut quitter l'écran et revenir),
@@ -2159,6 +2214,8 @@ function initControls() {
   document.querySelectorAll('.seg-b').forEach((b) => (b.onclick = () => { $('mySide').value = b.dataset.side; $('mySide').onchange({ target: $('mySide') }); }));
   // Draft de zéro : petit menu « classique / Fearless Bo3 / Fearless Bo5 »
   $('startZero').onclick = () => { $('startMenu').classList.add('form'); $('startChoices').hidden = true; $('startModeBox').hidden = false; };
+  $('drafterGo').onclick = importDrafter;
+  $('drafterLink').onkeydown = (e) => { if (e.key === 'Enter') importDrafter(); };
   $('modeBack').onclick = () => { $('startMenu').classList.remove('form'); $('startModeBox').hidden = true; $('startChoices').hidden = false; };
   document.querySelectorAll('#startModeBox .sm-o').forEach((b) => (b.onclick = () => { $('startModeBox').hidden = true; $('startChoices').hidden = false; $('startMenu').classList.remove('form'); startFromZero(b.dataset.mode); }));
   document.querySelectorAll('#menuMode button').forEach((b) => (b.onclick = () => { document.querySelectorAll('#menuMode button').forEach((x) => x.classList.toggle('on', x === b)); }));

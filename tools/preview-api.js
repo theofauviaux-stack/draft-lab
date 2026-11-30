@@ -107,6 +107,16 @@
     open: () => {},
     // démo de l'équilibrage : les 10 joueurs d'exemple, avec les pseudos entrés s'il y en a
     // démo du salon du client : les 10 joueurs d'exemple
+    // démo de l'import drafter.lol : une série Bo3 Fearless (2 games jouées, la 3e pas encore draftée)
+    drafterSeries: async (url) => {
+      if (!/drafter\.lol\/draft\//.test(String(url))) return { error: 'lien drafter.lol non reconnu' };
+      const G = (bp, rp, bb, rb) => ({ blue: { picks: bp, bans: bb, name: 'Équipe A' }, red: { picks: rp, bans: rb, name: 'Équipe B' } });
+      return { id: 'demo', games: [
+        { game: 1, ...G(['Vi', 'Orianna', 'Jinx', 'Rakan', 'Renekton'], ['Ahri', 'Kaisa', 'Nautilus', 'Gnar', 'JarvanIV'], ['Yone', 'Azir', 'Rumble', 'Skarner', ''], ['Ksante', 'Kalista', 'Corki', 'Poppy', 'none']) },
+        { game: 2, ...G(['MonkeyKing', 'Syndra', 'Ezreal', 'Lulu', 'Jax'], ['Sejuani', 'Taliyah', 'Varus', 'Braum', 'Aatrox'], ['Yone', 'Azir', 'Rumble', 'Skarner', 'Xayah'], ['Ksante', 'Kalista', 'Corki', 'Poppy', 'Leona']) },
+        { game: 3, ...G(['', '', '', '', ''], ['', '', '', '', ''], ['', '', '', '', ''], ['', '', '', '', '']) }
+      ] };
+    },
     lobbyPlayers: async () => ({ players: [...DEMO.blue, ...DEMO.red].map((p, i) => ({ riotId: p.riotId, team: i < 5 ? 100 : 200 })), custom: true, region: 'euw' }),
     loadPlayers: async ({ input }) => {
       const txt = String(input || ''), RE = /(?:https?:\/\/)?(?:[a-z]+\.)?op\.gg\/\S+/gi, names = [];

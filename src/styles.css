@@ -1103,6 +1103,10 @@ body.fearless .board .grid { box-shadow: inset 0 0 0 2px color-mix(in srgb, #b04
 .sm-o.fl:hover { border-color: #b0452f !important; }
 .sm-o .sm-ic { font-size: 22px; color: var(--gold); } .sm-o.fl .sm-ic, .sm-o.fl b { color: #b0452f; }
 .sm-o b { font-size: 15px; } .sm-o small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.sm-imp { margin-top: 14px; padding: 14px 16px; border-radius: 14px; border: 1px dashed var(--line); background: var(--panel); text-align: left; display: flex; flex-direction: column; gap: 6px; }
+.sm-imp > b { font-size: 14px; color: #b0452f; } .sm-imp > small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.sm-imp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.sm-imp-row input { flex: 1 1 260px; min-width: 0; }
 .fm-mode { align-items: center; gap: 10px; } .fm-mode > span { font-weight: 700; font-size: 13px; }
 .seg-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-mode button { border: 0 !important; border-radius: 0 !important; padding: 7px 12px; background: var(--panel) !important; font-size: 12.5px; cursor: pointer; }
