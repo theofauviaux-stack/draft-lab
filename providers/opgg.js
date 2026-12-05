@@ -154,12 +154,14 @@ async function pageSummary(region, s) {
   return { data: { summoner: { game_name: s.game_name, tagline: s.tagline, league_stats, previous_seasons: [] } } };
 }
 
-// Jusqu'à 10 joueurs (équilibrage in house) : rang et champions joués, sans le complément dpm.lol
+// Jusqu'à 30 joueurs (équilibrage in house, tournoi) : rang et champions joués, sans le complément dpm.lol
 async function fetchPlayers(input, champions, fallbackRegion) {
-  const { region, names } = parseInput(input, fallbackRegion, 20);
+  const { region, names } = parseInput(input, fallbackRegion, 30);
   if (!names.length) throw new Error('Aucun joueur trouvé dans la liste');
   const byKey = new Map(champions.map((c) => [String(c.key), c.id]));
-  const players = await Promise.all(names.map((n) => fetchPlayer(region, n, byKey).catch((e) => ({ riotId: n, error: e.message }))));
+  // jusqu'à 30 joueurs (tournoi) : 6 recherches à la fois pour ne pas être limité par op.gg
+  const players = [];
+  for (const group of chunks(names, 6)) players.push(...await Promise.all(group.map((n) => fetchPlayer(region, n, byKey).catch((e) => ({ riotId: n, error: e.message })))));
   return { region, players };
 }
 

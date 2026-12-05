@@ -6,7 +6,7 @@ import {
   buildProfiles, evaluate, setDetailSource, setDataTierLabel, dataTierLabel, botDuel, applyProGames, proInfo, recommend, recommendBans, projectPicks, gamePlan, powerCurve,
   comfortPts, proposeDrafts, playerLabel, rankName, analyzeDraft, matchPlan, pentagonView, styleBreakdown, compLabel, playersForecast, unknownPlayer, combineWr, pointsLabel, rankPoints, RANK_OPTIONS, playerRating, dominant, teamShares, predictPicks, enemyScenarios, predictedBans
 } from './engine.js';
-import { balanceTeams, rolesFromPool, balValue, roleFit, BAL_ROLES, BAL_COST } from './balance.js';
+import { balanceTeams, rolesFromPool, balValue, roleFit, BAL_ROLES, BAL_COST, balanceMulti, makeBracket, advance } from './balance.js';
 
 // ---------- Accès aux données (app Electron, ou navigateur en secours) ----------
 const api = window.draftlab ?? {
@@ -1274,8 +1274,8 @@ async function balSearch(fromLobby = null) {
         Object.assign(old, base, old.edited ? {} : { main: auto?.main ?? 'FILL', second: auto?.second ?? 'FILL', third: auto?.third ?? 'FILL' });
         updated++;
       } else {
-        // un nouveau joueur joue d'office tant qu'il y a moins de 10 joueurs cochés
-        BAL.players.push({ ...base, main: auto?.main ?? 'FILL', second: auto?.second ?? 'FILL', third: auto?.third ?? 'FILL', edited: false, on: balActive().length < 10 });
+        // un nouveau joueur joue d'office tant qu'il y a moins de 30 joueurs cochés (6 équipes)
+        BAL.players.push({ ...base, main: auto?.main ?? 'FILL', second: auto?.second ?? 'FILL', third: auto?.third ?? 'FILL', edited: false, on: balActive().length < 30 });
         added++;
       }
     }
@@ -1287,10 +1287,12 @@ async function balSearch(fromLobby = null) {
 }
 function renderBalList() {
   const L = $('balList'), n = BAL.players.length, act = balActive().length;
-  $('balCount').textContent = n ? (n > 10 ? `${act}/10 en jeu · ${n} joueurs gardés` : `${n}/10 joueurs`) : '';
-  const ok = act === 10;
+  // 10 joueurs : deux équipes ; 15 à 30 (par 5) : 3 à 6 équipes et un tournoi
+  const ok = act >= 10 && act <= 30 && act % 5 === 0;
+  $('balCount').textContent = !n ? '' : n <= 10 ? `${n}/10 joueurs` : `${act} en jeu${ok ? ` · ${act / 5} équipes` : ''} · ${n} joueurs gardés`;
   $('balGo').disabled = !ok;
-  $('balGo').title = ok ? '' : n > 10 ? 'Coche exactement 10 joueurs' : 'Il faut 10 joueurs';
+  $('balGo').textContent = ok && act > 10 ? `Équilibrer ${act / 5} équipes →` : 'Équilibrer les équipes →';
+  $('balGo').title = ok ? '' : act > 30 ? 'Au plus 30 joueurs en jeu (6 équipes)' : act > 10 ? `Il faut un multiple de 5 joueurs cochés (10, 15, 20, 25 ou 30) : ${act % 5 ? `décoche ${act % 5} remplaçant${act % 5 > 1 ? 's' : ''} ou ajoute ${5 - act % 5} joueur${5 - act % 5 > 1 ? 's' : ''}` : ''}` : 'Il faut au moins 10 joueurs';
   const roleSel = (p, f) => `<select data-f="${f}">${[...BAL_ROLES, 'FILL'].map((r) => `<option value="${r}" ${(p[f] ?? p.auto?.[f] ?? 'FILL') === r ? 'selected' : ''}>${RL[r]}</option>`).join('')}</select>`;
   L.innerHTML = BAL.players.map((p, i) => {
     const e = balLabel(p);
@@ -1321,10 +1323,69 @@ function renderBalList() {
 function balRun() {
   const ps = BAL.team = balActive();
   const input = ps.map((p) => ({ value: balValue(balPts(p)), main: p.main, second: p.second, third: p.third ?? p.auto?.third ?? 'FILL', wins: p.rank?.wins, losses: p.rank?.losses, hot: p.rank?.hot }));
-  BAL.sols = balanceTeams(input); BAL.k = 0; BAL.swap = false;
+  BAL.k = 0; BAL.swap = false;
+  BAL.multi = ps.length > 10;
+  $('balSwap').hidden = $('balDraft').hidden = BAL.multi;
+  if (BAL.multi) {
+    $('balGo').disabled = true; $('balGo').textContent = 'Calcul…';
+    setTimeout(() => {
+      BAL.sols = balanceMulti(input);
+      renderBalList();
+      if (!BAL.sols.length) { toast('Il faut 15, 20, 25 ou 30 joueurs cochés'); return; }
+      BAL.bracket = makeBracket(BAL.sols[0].teams.length);
+      $('balStep1').hidden = true; $('balStep2').hidden = false;
+      renderBalMulti();
+    }, 30);
+    return;
+  }
+  BAL.sols = balanceTeams(input);
   if (!BAL.sols.length) { toast('Il faut exactement 10 joueurs'); return; }
   $('balStep1').hidden = true; $('balStep2').hidden = false;
   renderBalResult();
+}
+// ---- Tournoi : 3 à 6 équipes équilibrées, puis tableau à élimination directe ----
+const balFitOf = (pi, ri) => { const p = BAL.team[pi]; return roleFit({ ...p, third: p.third ?? p.auto?.third ?? 'FILL' }, BAL_ROLES[ri]); };
+function balTeamsSorted() {
+  // équipes numérotées de la plus forte à la plus faible (têtes de série du tableau)
+  return BAL.sols[BAL.k].teams.slice().sort((a, b) => b.avg - a.avg);
+}
+function renderBalMulti() {
+  const sol = BAL.sols[BAL.k]; if (!sol) return;
+  const T = balTeamsSorted(), k = T.length;
+  const unval = (v) => (v > 2800 ? 2800 + (v - 2800) * 2 : v);
+  const FIT = { main: ['①', 'rôle 1'], second: ['②', 'rôle 2'], third: ['③', 'rôle 3'], fill: ['②', 'fill'], off: ['⚠', 'hors de ses 3 rôles'] };
+  const cards = T.map((t, ti) => `<div class="bt-team">
+      <div class="bt-h"><b>Équipe ${ti + 1}</b><span>${pointsLabel(unval(t.avg))}</span></div>
+      ${t.who.map((pi, ri) => { const p = BAL.team[pi], e = balLabel(p), f = balFitOf(pi, ri); return `<div class="bt-p ${f}"><small>${RL[BAL_ROLES[ri]]}</small><span class="bal-fit" title="${FIT[f][1]}">${FIT[f][0]}</span><b title="${p.riotId}">${(p.riotId ?? '?').split('#')[0]}</b><span class="bal-rk" style="--c:${e.color}" title="${e.src}">${e.src === 'Solo/Duo' ? '' : '≈ '}${e.label}</span></div>`; }).join('')}
+    </div>`).join('');
+  const fits = T.flatMap((t) => t.who.map((pi, ri) => balFitOf(pi, ri)));
+  const nMain = fits.filter((f) => f === 'main').length, nOff = fits.filter((f) => f === 'off').length;
+  const spread = Math.max(...T.map((t) => t.avg)) - Math.min(...T.map((t) => t.avg));
+  const br = BAL.bracket, names = ['Finale', 'Demi-finales', 'Quarts de finale'];
+  const team = (m, slot) => {
+    const t = m[slot];
+    if (t == null) return `<span class="bk-t empty">${br.rounds.indexOf(br.rounds.find((r) => r.includes(m))) === 0 ? 'exempté' : 'à venir'}</span>`;
+    const win = m.w === t, lose = m.w != null && m.w !== t;
+    return `<button class="bk-t ${win ? 'win' : ''} ${lose ? 'lose' : ''}" data-t="${t}" ${m.a == null || m.b == null ? 'disabled' : ''}>Équipe ${t + 1}</button>`;
+  };
+  const champ = br.rounds.at(-1)[0].w;
+  const cols = br.rounds.map((round, r) => `<div class="bk-col"><h5>${names[br.rounds.length - 1 - r] ?? `Tour ${r + 1}`}</h5><div class="bk-ms">${round.map((m, i) => {
+    if (r === 0 && (m.a == null) !== (m.b == null)) return `<div class="bk-m bye"><span class="bk-t win">Équipe ${(m.a ?? m.b) + 1}</span><small>qualifiée d’office</small></div>`;
+    return `<div class="bk-m" data-r="${r}" data-i="${i}">${team(m, 'a')}${team(m, 'b')}${m.a != null && m.b != null ? `<button class="bk-d" title="Drafter ce match avec ces deux équipes">Drafter</button>` : ''}</div>`;
+  }).join('')}</div></div>`).join('');
+  $('balResult').innerHTML = `
+    <div class="bt-grid c${k}">${cards}</div>
+    <p class="muted bal-sum">Répartition ${BAL.k + 1}/${BAL.sols.length} · ${k} équipes · écart entre la plus forte et la plus faible : ${spread < 50 ? 'moins d’un quart de division' : `${(Math.round(spread / 10) / 10).toLocaleString('fr-FR')} div.`} · ${nMain}/${k * 5} à leur rôle 1${nOff ? ` · ${nOff} hors de ses 3 rôles` : ''}</p>
+    <div class="bk"><div class="bk-head"><b>Tournoi</b><small>Clique sur l’équipe gagnante de chaque match.</small></div>
+      <div class="bk-cols">${cols}</div>
+      ${champ != null ? `<div class="bk-win">🏆 Équipe ${champ + 1} remporte le tournoi</div>` : ''}</div>`;
+  $('balResult').querySelectorAll('.bk-m[data-r]').forEach((el) => {
+    const m = br.rounds[+el.dataset.r][+el.dataset.i];
+    el.querySelectorAll('.bk-t[data-t]').forEach((b) => (b.onclick = () => { const t = +b.dataset.t; m.w = m.w === t ? null : t; advance(br); renderBalMulti(); }));
+    const d = el.querySelector('.bk-d');
+    if (d) d.onclick = () => balDraftTeams(T[m.a].who, T[m.b].who);
+  });
+  $('balNext').textContent = BAL.sols.length > 1 ? `Autre répartition (${(BAL.k + 1) % BAL.sols.length + 1}/${BAL.sols.length})` : 'Autre répartition';
 }
 function renderBalResult() {
   const sol = BAL.sols[BAL.k]; if (!sol) return;
@@ -1356,6 +1417,10 @@ function renderBalResult() {
 function balDraft() {
   const sol = BAL.sols[BAL.k]; if (!sol) return;
   const [b, r] = BAL.swap ? [sol.red, sol.blue] : [sol.blue, sol.red];
+  balDraftTeams(b, r);
+}
+// b, r : joueurs (indices dans BAL.team) rangés par rôle T J M A S
+function balDraftTeams(b, r) {
   // dans l'application : la draft suit le client (sélection des champions de la partie personnalisée),
   // avec les deux équipes, les rôles et les joueurs (elo, champions op.gg) de cette répartition
   if (api.liveStart) {
@@ -1383,7 +1448,10 @@ function initBalance() {
   $('balInput').onchange = balSave;
   $('balGo').onclick = balRun;
   $('balEdit').onclick = () => { $('balStep1').hidden = false; $('balStep2').hidden = true; };
-  $('balNext').onclick = () => { BAL.k = (BAL.k + 1) % BAL.sols.length; renderBalResult(); };
+  $('balNext').onclick = () => {
+    BAL.k = (BAL.k + 1) % BAL.sols.length;
+    if (BAL.multi) { BAL.bracket = makeBracket(BAL.sols[BAL.k].teams.length); renderBalMulti(); } else renderBalResult();
+  };
   $('balSwap').onclick = () => { BAL.swap = !BAL.swap; renderBalResult(); };
   $('balDraft').onclick = balDraft;
 }

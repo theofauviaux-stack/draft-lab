@@ -1234,3 +1234,25 @@ body.fearless .board .grid { box-shadow: inset 0 0 0 2px color-mix(in srgb, #b04
 
 .sb-hint.est { color: var(--muted, inherit); font-style: italic; }
 .sb-est { font-size: 11px; color: var(--muted, inherit); white-space: nowrap; } .sb-est small { opacity: .75; }
+
+/* Tournoi : équipes et tableau */
+.bt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 6px 0 8px; }
+.bt-team { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.bt-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.bt-h b { color: var(--gold, var(--text)); } .bt-h span { font-size: 12px; color: var(--muted); }
+.bt-p { display: grid; grid-template-columns: 52px 16px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 12.5px; }
+.bt-p small { color: var(--muted); font-size: 11px; } .bt-p b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bt-p.off b { color: var(--red); }
+.bk { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.bk-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; } .bk-head small { color: var(--muted); }
+.bk-cols { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; }
+.bk-col { flex: 1 0 160px; display: flex; flex-direction: column; gap: 6px; }
+.bk-ms { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.bk-col h5 { margin: 0 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.bk-m { display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
+.bk-m.bye small { color: var(--muted); font-size: 11px; padding-left: 4px; }
+.bk-t { text-align: left; padding: 6px 9px; border-radius: 7px; border: 1px solid transparent; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.bk-t:disabled { cursor: default; opacity: .7; } .bk-t.empty { color: var(--muted); font-style: italic; cursor: default; }
+.bk-t.win { border-color: var(--good); color: var(--good); font-weight: 700; } .bk-t.lose { opacity: .45; text-decoration: line-through; }
+.bk-d { align-self: flex-end; font-size: 11px; padding: 3px 8px; margin-top: 2px; }
+.bk-win { margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-weight: 700; text-align: center; background: color-mix(in srgb, var(--gold, #c8a45c) 16%, transparent); color: var(--gold, #c8a45c); }

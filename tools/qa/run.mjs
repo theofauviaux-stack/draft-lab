@@ -110,6 +110,11 @@ try {
     await p.click('#startBalance'); await p.click('#balModeBox .sm-o[data-mode="client"]'); await p.waitForTimeout(2500);
     if (!(await p.locator('.bal-row').count())) issues.push('équilibrage : salon du client (démo) non lu');
     await p.click('#balBack'); await p.click('#startBalance'); await p.click('#balModeBox .sm-o[data-mode="manual"]'); await p.fill('#balInput', 'A#1, B#1, C#1, D#1, E#1, F#1, G#1, H#1, I#1, J#1'); await p.click('#balSearch'); await p.waitForTimeout(600);
+    // 20 joueurs cochés (salon de démo + 10 pseudos) : tournoi à 4 équipes
+    await p.click('#balGo'); await p.waitForTimeout(1500);
+    if ((await p.locator('.bt-team').count()) !== 4 || !(await p.locator('.bk-m[data-r]').count())) issues.push('équilibrage : tournoi à 4 équipes absent');
+    // retour à 10 joueurs : deux équipes
+    await p.click('#balEdit'); await p.evaluate(() => [...document.querySelectorAll('.bal-on input')].slice(10).forEach((c) => { c.checked = false; c.dispatchEvent(new Event('change')); }));
     await p.click('#balGo'); await p.waitForTimeout(400);
     if (!(await p.locator('.bal-lane').count())) issues.push('équilibrage : pas de résultat');
   });

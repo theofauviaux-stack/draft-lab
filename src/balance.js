@@ -97,3 +97,82 @@ export function rolesFromPool(pool, stats) {
   const order = [...BAL_ROLES].sort((a, b) => pct[b] - pct[a]);
   return { main: order[0], second: order[1], third: order[2], pct, games: tot };
 }
+
+// ---------- Plus de 10 joueurs : 3 à 6 équipes de 5 (tournoi) ----------
+// Trop de répartitions pour toutes les essayer : on part de répartitions au hasard et on échange des
+// joueurs entre équipes tant que ça améliore (recherche locale, plusieurs départs). Même critère que pour
+// 2 équipes : 1) écart entre la plus forte et la plus faible, 2) lanes proches, 3) chacun à son rôle ;
+// la forme ne fait que départager.
+export function balanceMulti(players, { keep = 5, starts = 36, rand = Math.random } = {}) {
+  const n = players.length, k = n / 5;
+  if (n < 15 || n > 30 || n % 5) return [];
+  const P = players.map((p) => ({ ...p, form: p.form ?? balForm(p) }));
+  const cost = P.map((p) => BAL_ROLES.map((r) => BAL_COST[roleFit(p, r)]));
+  const val = P.map((p, i) => BAL_ROLES.map((_, r) => p.value - cost[i][r]));
+  // meilleur placement des rôles dans une équipe : le moins de joueurs hors de leurs rôles, puis le plus fort
+  const place = (team) => {
+    let best = null;
+    for (const perm of PERMS) {
+      let c = 0, s = 0;
+      for (let r = 0; r < 5; r++) { const pi = team[perm[r]]; c += cost[pi][r]; s += val[pi][r]; }
+      if (!best || c < best.c || (c === best.c && s > best.s)) best = { c, s, perm };
+    }
+    const who = best.perm.map((x) => team[x]);
+    return { who, v: who.map((pi, r) => val[pi][r]), sum: best.s, cost: best.c, form: team.reduce((a, i) => a + P[i].form, 0) / 5 };
+  };
+  const score = (T) => {
+    const sums = T.map((t) => t.sum / 5), forms = T.map((t) => t.form);
+    const gap = Math.max(...sums) - Math.min(...sums);
+    let lane = 0;
+    for (let r = 0; r < 5; r++) { const v = T.map((t) => t.v[r]); lane += Math.max(...v) - Math.min(...v); }
+    lane /= 5;
+    const c = T.reduce((a, t) => a + t.cost, 0) / k;
+    return { score: gap + 0.15 * lane + c + 0.15 * (Math.max(...forms) - Math.min(...forms)), gap, lane, c };
+  };
+  const found = new Map();
+  for (let s = 0; s < starts; s++) {
+    const idx = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const teams = Array.from({ length: k }, (_, t) => idx.slice(t * 5, t * 5 + 5));
+    let T = teams.map(place), cur = score(T);
+    for (let improved = true, guard = 0; improved && guard < 60; guard++) {
+      improved = false;
+      for (let a = 0; a < k; a++) for (let b = a + 1; b < k; b++) for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+        const A = teams[a].slice(), B = teams[b].slice();
+        [A[i], B[j]] = [B[j], A[i]];
+        const T2 = T.slice(); T2[a] = place(A); T2[b] = place(B);
+        const sc = score(T2);
+        if (sc.score < cur.score - 1e-9) { teams[a] = A; teams[b] = B; T = T2; cur = sc; improved = true; }
+      }
+    }
+    const sig = teams.map((t) => t.slice().sort((x, y) => x - y).join('.')).sort().join('|');
+    if (!found.has(sig)) found.set(sig, { teams: T.map((t) => ({ who: t.who, v: t.v, sum: t.sum, avg: t.sum / 5 })), ...cur });
+  }
+  return [...found.values()].sort((a, b) => a.score - b.score).slice(0, keep);
+}
+
+// Tableau du tournoi : élimination directe, têtes de série par niveau (1 contre la dernière…) ;
+// avec 3, 5 ou 6 équipes, les mieux classées sont exemptées du premier tour.
+export function makeBracket(k) {
+  const size = k <= 2 ? 2 : k <= 4 ? 4 : 8;
+  const order = { 2: [1, 2], 4: [1, 4, 2, 3], 8: [1, 8, 4, 5, 2, 7, 3, 6] }[size];
+  const rounds = [];
+  const first = [];
+  for (let i = 0; i < size; i += 2) first.push({ a: order[i] <= k ? order[i] - 1 : null, b: order[i + 1] <= k ? order[i + 1] - 1 : null, w: null });
+  rounds.push(first);
+  for (let m = size / 4; m >= 1; m /= 2) rounds.push(Array.from({ length: m }, () => ({ a: null, b: null, w: null })));
+  return advance({ rounds });
+}
+// Fait monter les vainqueurs (et les exemptés) au tour suivant ; efface ce qui ne tient plus
+export function advance(br) {
+  for (let r = 0; r < br.rounds.length - 1; r++) {
+    br.rounds[r].forEach((m, i) => {
+      const bye = r === 0 && (m.a == null) !== (m.b == null);
+      const win = bye ? (m.a ?? m.b) : m.w != null && (m.w === m.a || m.w === m.b) ? m.w : null;
+      if (bye) m.w = win;
+      const nx = br.rounds[r + 1][i >> 1], slot = i % 2 ? 'b' : 'a';
+      if (nx[slot] !== win) { nx[slot] = win; nx.w = null; }
+    });
+  }
+  return br;
+}
